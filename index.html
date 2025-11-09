@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>💣 WnMines</title>
+<meta name="theme-color" content="#101010">
+<style>
+body {
+  background: radial-gradient(circle at center, #202020, #0d0d0d);
+  color: white;
+  font-family: 'Segoe UI', sans-serif;
+  text-align: center;
+  margin: 0;
+  padding: 0;
+}
+.app {
+  max-width: 420px;
+  margin: 40px auto;
+  background: rgba(255,255,255,0.05);
+  padding: 20px;
+  border-radius: 16px;
+  box-shadow: 0 0 20px rgba(255,255,255,0.1);
+}
+h1 { margin-bottom: 10px; font-size: 28px; letter-spacing: 1px; }
+.balance { margin: 10px 0; font-size: 18px; }
+.controls {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 15px;
+}
+input {
+  padding: 8px;
+  border-radius: 8px;
+  border: none;
+  width: 120px;
+  text-align: center;
+  font-size: 16px;
+}
+button {
+  padding: 8px 14px;
+  border: none;
+  border-radius: 8px;
+  background: linear-gradient(90deg, #ff9900, #ff6600);
+  color: white;
+  cursor: pointer;
+  font-size: 15px;
+  transition: 0.2s;
+}
+button:hover { transform: scale(1.05); }
+.grid {
+  display: grid;
+  grid-template-columns: repeat(5, 60px);
+  gap: 8px;
+  justify-content: center;
+  margin-top: 10px;
+}
+.cell {
+  width: 60px;
+  height: 60px;
+  background: #222;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 26px;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+.cell.revealed.safe { background: #1e8c1e; }
+.cell.revealed.mine { background: #c02c2c; }
+</style>
+</head>
+<body>
+  <div class="app">
+    <h1>💣 WnMines</h1>
+    <div class="balance">Баланс: <span id="balance">0</span> WN</div>
+    <div class="controls">
+      <input type="number" id="bet" placeholder="Введите ставку">
+      <button id="startBtn">Играть</button>
+      <button id="bonusBtn">🎁 Бонус</button>
+    </div>
+    <div id="grid" class="grid"></div>
+  </div>
+
+<script>
+// === ЛОГИКА ИГРЫ ===
+let balance = parseInt(localStorage.getItem('balance')) || 5000;
+let lastBonus = localStorage.getItem('lastBonus') || 0;
+const balanceEl = document.getElementById('balance');
+const grid = document.getElementById('grid');
+const betInput = document.getElementById('bet');
+const startBtn = document.getElementById('startBtn');
+const bonusBtn = document.getElementById('bonusBtn');
+let playing = false, mines = [];
+
+function updateBalanceDisplay() {
+  balanceEl.textContent = balance;
+  localStorage.setItem('balance', balance);
+}
+updateBalanceDisplay();
+
+bonusBtn.onclick = () => {
+  const now = Date.now();
+  if (now - lastBonus > 24*60*60*1000) {
+    const bonus = 1000;
+    balance += bonus;
+    lastBonus = now;
+    localStorage.setItem('lastBonus', now);
+    updateBalanceDisplay();
+    alert(`Вы получили ${bonus} WN!`);
+  } else alert('Бонус уже получен, возвращайтесь завтра!');
+};
+
+startBtn.onclick = () => {
+  const bet = parseInt(betInput.value);
+  if (playing) return alert("Игра уже идёт!");
+  if (!bet || bet <= 0) return alert("Введите ставку!");
+  if (bet > balance) return alert("Недостаточно средств!");
+  playing = true; balance -= bet; updateBalanceDisplay();
+  createGrid(bet);
+};
+
+function createGrid(bet){
+  grid.innerHTML=""; mines=[];
+  while(mines.length<5){let m=Math.floor(Math.random()*25);
+    if(!mines.includes(m))mines.push(m);}
+  for(let i=0;i<25;i++){
+    const cell=document.createElement('div');
+    cell.classList.add('cell');
+    cell.onclick=()=>revealCell(cell,i,bet);
+    grid.appendChild(cell);
+  }
+}
+function revealCell(cell,index,bet){
+  if(cell.classList.contains('revealed'))return;
+  cell.classList.add('revealed');
+  if(mines.includes(index)){
+    cell.classList.add('mine');cell.textContent='💣';
+    alert('Вы проиграли!');playing=false;
+  }else{
+    cell.classList.add('safe');cell.textContent='💎';
+    balance+=Math.floor(bet*0.2);
+    updateBalanceDisplay();
+  }
+}
+
+// === ВСТРОЕННЫЙ MANIFEST + SERVICE WORKER ===
+const manifest = {
+  name: "WnMines",
+  short_name: "WnMines",
+  start_url: ".",
+  display: "standalone",
+  background_color: "#101010",
+  theme_color: "#ff6600",
+  icons: []
+};
+const blob = new Blob([JSON.stringify(manifest)], {type: 'application/json'});
+const manifestURL = URL.createObjectURL(blob);
+const link = document.createElement('link');
+link.rel = 'manifest';
+link.href = manifestURL;
+document.head.appendChild(link);
+
+// === SERVICE WORKER ===
+if ('serviceWorker' in navigator) {
+  const swCode = `
+  const CACHE='wnmines-v1';
+  self.addEventListener('install',e=>{
+    e.waitUntil(caches.open(CACHE).then(c=>c.addAll(['./'])));
+  });
+  self.addEventListener('fetch',e=>{
+    e.respondWith(caches.match(e.request).then(r=>r||fetch(e.request)));
+  });`;
+  const blobSW = new Blob([swCode], {type:'application/javascript'});
+  const swURL = URL.createObjectURL(blobSW);
+  navigator.serviceWorker.register(swURL);
+}
+</script>
+</body>
+</html>
